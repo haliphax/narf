@@ -6,14 +6,17 @@ import Dialogs, { DialogsState, DialogsStoreState } from "./dialogs.vue";
 describe("Dialogs component", () => {
 	let dialogs: VueWrapper;
 	let dialogsState: DialogsState;
+	let host: HTMLDivElement;
 
 	beforeEach(() => {
-		dialogs = mount(Dialogs, { global: { plugins: [store] } });
+		host = document.body.appendChild(document.createElement("div"));
+		dialogs = mount(Dialogs, { attachTo: host, global: { plugins: [store] } });
 		dialogsState = (dialogs.vm.$store.state as unknown as DialogsStoreState).dialogs;
 	});
 
 	afterEach(() => {
 		dialogs.unmount();
+		host.remove();
 	});
 
 	it("registers the dialogs vuex store module", () => {
@@ -29,6 +32,36 @@ describe("Dialogs component", () => {
 		await store.dispatch("confirm", { id: "id", text: "confirm" });
 		expect(dialogsState.responseId).toBe("id");
 		expect(dialogsState.dialogText).toBe("confirm");
+	});
+
+	it.each(["alert", "confirm"])("restores focus after closing %s", async (action) => {
+		const opener = host.appendChild(document.createElement("button"));
+		opener.focus();
+		await store.dispatch(action, { id: "id", text: "message" });
+
+		const dialog = dialogs.vm.$refs[action] as HTMLDialogElement;
+		dialog.querySelector("button")!.focus();
+		dialog.close();
+		expect(document.activeElement).toBe(opener);
+	});
+
+	it("preserves focus moved elsewhere before the close event", async () => {
+		const opener = host.appendChild(document.createElement("button"));
+		const next = host.appendChild(document.createElement("input"));
+		opener.focus();
+		await store.dispatch("alert", { text: "message" });
+		next.focus();
+		(dialogs.vm.$refs.alert as HTMLDialogElement).dispatchEvent(new Event("close"));
+		expect(document.activeElement).toBe(next);
+	});
+
+	it("restores focus when it falls back to the document body", async () => {
+		const opener = host.appendChild(document.createElement("button"));
+		opener.focus();
+		await store.dispatch("alert", { text: "message" });
+		opener.blur();
+		(dialogs.vm.$refs.alert as HTMLDialogElement).close();
+		expect(document.activeElement).toBe(opener);
 	});
 
 	it("dispatches close action when dialog is closed", async () => {

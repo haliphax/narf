@@ -17,6 +17,25 @@ export type DialogsStoreState = {
 	dialogs: DialogsState;
 };
 
+function showDialog(dialog: HTMLDialogElement) {
+	const opener = document.activeElement;
+	dialog.showModal();
+
+	if (!(opener instanceof HTMLElement) || opener === document.body) return;
+
+	dialog.addEventListener(
+		"close",
+		() => {
+			// Leave focus alone if the browser or a close handler already moved it.
+			const active = document.activeElement;
+			if (opener.isConnected && (active === document.body || dialog.contains(active))) {
+				opener.focus();
+			}
+		},
+		{ once: true },
+	);
+}
+
 const Dialogs = defineComponent({
 	data() {
 		return {
@@ -70,12 +89,12 @@ const Dialogs = defineComponent({
 		alert(payload: DialogPayload) {
 			this.$store.commit("responseId", payload.id ?? "");
 			this.$store.commit("dialogText", payload.text);
-			this.alertDialog.showModal();
+			showDialog(this.alertDialog);
 		},
 		confirm(payload: DialogPayload) {
 			this.$store.commit("responseId", payload.id!);
 			this.$store.commit("dialogText", payload.text);
-			this.confirmDialog.showModal();
+			showDialog(this.confirmDialog);
 		},
 		async confirmClick() {
 			this.confirmDialog.close("OK");
